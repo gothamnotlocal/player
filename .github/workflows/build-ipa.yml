@@ -44,11 +44,11 @@ jobs:
           p = Path("ios/App/App/AppDelegate.swift")
           s = p.read_text()
           if "SndyRemoteControls.shared.start()" not in s:
-              s = s.replace("import UIKit", "import UIKit\\nimport AVFoundation\\nimport MediaPlayer\\nimport WebKit", 1)
+              s = s.replace("import UIKit", "import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport WebKit", 1)
               marker = "return true"
               if marker not in s:
                   raise SystemExit("AppDelegate launch return point not found")
-              s = s.replace(marker, "SndyRemoteControls.shared.start()\\n        return true", 1)
+              s = s.replace(marker, "SndyRemoteControls.shared.start()\n        return true", 1)
               s += r"""
           
           final class SndyRemoteControls {
@@ -58,14 +58,14 @@ jobs:
               private var handlersInstalled = false
           
               private func webView() -> WKWebView? {
-                  return (UIApplication.shared.delegate as? AppDelegate)?.window?.rootViewController as? CAPBridgeViewController == nil
-                      ? nil
-                      : ((UIApplication.shared.delegate as? AppDelegate)?.window?.rootViewController as? CAPBridgeViewController)?.webView
+                  guard let app = UIApplication.shared.delegate as? AppDelegate,
+                        let vc = app.window?.rootViewController as? CAPBridgeViewController else { return nil }
+                  return vc.webView
               }
           
               private func js(_ action: String) {
                   let safe = action.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
-                  DispatchQueue.main.async { self.webView()?.evaluateJavaScript("window.sndyRemoteAction && window.sndyRemoteAction('\\(safe)')", completionHandler: nil) }
+                  DispatchQueue.main.async { self.webView()?.evaluateJavaScript("window.sndyRemoteAction && window.sndyRemoteAction('\(safe)')", completionHandler: nil) }
               }
           
               func start() {
@@ -90,7 +90,7 @@ jobs:
                   center.previousTrackCommand.addTarget { [weak self] _ in self?.js("previous"); return .success }
                   center.changePlaybackPositionCommand.addTarget { [weak self] event in
                       guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
-                      self?.js("seek:\\(e.positionTime)")
+                      self?.js("seek:\(e.positionTime)")
                       return .success
                   }
                   center.playCommand.isEnabled = true
