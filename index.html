@@ -625,7 +625,7 @@ const cl2=(x,a,b)=>Math.min(b,Math.max(a,x));
 let ready=false,saved={};try{saved=JSON.parse(localStorage.sndy||'{}');if(saved.vol!=null)S.vol=saved.vol;if(['off','all','one'].includes(saved.repeat))S.repeat=saved.repeat}catch(e){}
 const DB=new Promise(r=>{try{const q=indexedDB.open('sndy',1);q.onupgradeneeded=()=>q.result.createObjectStore('t',{keyPath:'id'});q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}});
 const dbOp=(m,...a)=>DB.then(d=>d&&new Promise(r=>{try{const q=d.transaction('t',m==='getAll'?'readonly':'readwrite').objectStore('t')[m](...a);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch(e){r(null)}}));
-function setMS(t){if(t&&!t.ph&&typeof refreshNativeArtwork==='function')refreshNativeArtwork(t);if(!('mediaSession' in navigator)||t.ph)return;try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title||'Sndy',artist:t.artist||'',album:'Sndy',artwork:t.coverUrl?[{src:t.coverUrl,sizes:'512x512',type:'image/jpeg'}]:[]});navigator.mediaSession.playbackState=S.playing?'playing':'paused';if(isFinite(t.dur)&&t.dur>0)navigator.mediaSession.setPositionState({duration:t.dur,position:Math.min(S.time,t.dur),playbackRate:1})}catch(e){}}
+function setMS(t){if(!('mediaSession' in navigator)||t.ph)return;try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title||'Sndy',artist:t.artist||'',album:'Sndy',artwork:t.coverUrl?[{src:t.coverUrl,sizes:'512x512',type:'image/jpeg'}]:[]});navigator.mediaSession.playbackState=S.playing?'playing':'paused';if(isFinite(t.dur)&&t.dur>0)navigator.mediaSession.setPositionState({duration:t.dur,position:Math.min(S.time,t.dur),playbackRate:1})}catch(e){}}
 let ctx=null,gn=null,an=null,fa=null;const bins=[];
 const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let _vi=0;window.sndyVolIn=v=>{S.vol=Math.max(0,Math.min(100,Math.round(v*100)));if(_vi)badge('Громкость '+S.vol+'%');_vi=1};
@@ -893,49 +893,6 @@ const actions={
     else actions.play();
   }
 };
-
-// Native iOS Lock Screen / Control Center metadata bridge.
-window.__sndyArtworkData = window.__sndyArtworkData || '';
-window.sndyNowPlaying = () => {
-  const t = TRACKS[S.idx] || {};
-  return {
-    title: t.title || 'Sndy',
-    artist: t.artist || '',
-    album: 'Sndy',
-    duration: Number(AU.duration) > 0 ? AU.duration : (Number(t.dur) || 0),
-    elapsed: Number(AU.currentTime) || 0,
-    playing: !!S.playing,
-    artwork: window.__sndyArtworkData || ''
-  };
-};
-window.sndyRemoteAction = action => {
-  if (action === 'play' && !S.playing) actions.play();
-  else if (action === 'pause' && S.playing) actions.play();
-  else if (action === 'toggle') actions.play();
-  else if (action === 'next') actions.next();
-  else if (action === 'previous') actions.prev();
-  else if (action.startsWith('seek:')) {
-    const value = Number(action.slice(5));
-    if (Number.isFinite(value)) { S.time = Math.max(0, value); AU.currentTime = S.time; render(); }
-  }
-};
-async function refreshNativeArtwork(t) {
-  if (!t || !t.coverUrl) { window.__sndyArtworkData = ''; return; }
-  const key = t.id || t.coverUrl;
-  if (window.__sndyArtworkKey === key) return;
-  window.__sndyArtworkKey = key;
-  try {
-    const blob = await (await fetch(t.coverUrl)).blob();
-    const data = await new Promise(resolve => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result || '');
-      reader.onerror = () => resolve('');
-      reader.readAsDataURL(blob);
-    });
-    if (window.__sndyArtworkKey === key) window.__sndyArtworkData = data;
-  } catch (_) { window.__sndyArtworkData = ''; }
-}
-refreshNativeArtwork(TRACKS[S.idx]);
 
 /* wheel: drag + tap */
 const wheel=$('wheel');
