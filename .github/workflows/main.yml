@@ -10,6 +10,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - run: mkdir -p www && cp index.html www/index.html
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: npm install
