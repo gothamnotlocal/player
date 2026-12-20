@@ -20,6 +20,11 @@ jobs:
           P=ios/App/App/Info.plist
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P
           /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P
+      - name: Enable playback audio session
+        run: |
+          F=ios/App/App/AppDelegate.swift
+          perl -0pi -e 's/import UIKit/import UIKit\nimport AVFoundation/; s/(didFinishLaunchingWithOptions[^\{]*\{)/$1\n        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)\n        try? AVAudioSession.sharedInstance().setActive(true)/' $F
+          grep -q "setCategory(.playback" $F
       - run: npx cap sync ios
       - name: Build (unsigned)
         run: |
