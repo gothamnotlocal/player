@@ -898,14 +898,14 @@ const actions={
 const wheel=$('wheel');
 let drag=null;
 const ang=e=>{const r=wheel.getBoundingClientRect();return Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI};
-wheel.addEventListener('pointerdown-old',e=>{
+wheel.addEventListener('pointerdown',e=>{
   wheel.setPointerCapture(e.pointerId);
   const el=e.target.closest('[data-action]');
   drag={a:ang(e),acc:0,moved:false,el,pe:0};
   wheel.classList.add('down');
   if(el)el.classList.add('press');
 });
-wheel.addEventListener('pointermove-old',e=>{
+wheel.addEventListener('pointermove',e=>{
   if(!drag)return;
   const a=ang(e);let d=a-drag.a;if(d>180)d-=360;if(d<-180)d+=360;drag.a=a;
   drag.acc+=d;drag.pe+=d;
@@ -933,8 +933,8 @@ function endDrag(e){
   d.el&&d.el.classList.remove('press');
   if(!d.moved&&d.el&&e.type==='pointerup'){buzz();actions[d.el.dataset.action]()}
 }
-wheel.addEventListener('pointerup-old',endDrag);
-wheel.addEventListener('pointercancel-old',endDrag);
+wheel.addEventListener('pointerup',endDrag);
+wheel.addEventListener('pointercancel',endDrag);
 
 /* progress seek */
 const pw=$('progressWrap');let seeking=false;
