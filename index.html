@@ -894,6 +894,49 @@ const actions={
   }
 };
 
+// Native iOS Lock Screen / Control Center metadata bridge.
+window.__sndyArtworkData = window.__sndyArtworkData || '';
+window.sndyNowPlaying = () => {
+  const t = TRACKS[S.idx] || {};
+  return {
+    title: t.title || 'Sndy',
+    artist: t.artist || '',
+    album: 'Sndy',
+    duration: Number(AU.duration) > 0 ? AU.duration : (Number(t.dur) || 0),
+    elapsed: Number(AU.currentTime) || 0,
+    playing: !!S.playing,
+    artwork: window.__sndyArtworkData || ''
+  };
+};
+window.sndyRemoteAction = action => {
+  if (action === 'play' && !S.playing) actions.play();
+  else if (action === 'pause' && S.playing) actions.play();
+  else if (action === 'toggle') actions.play();
+  else if (action === 'next') actions.next();
+  else if (action === 'previous') actions.prev();
+  else if (action.startsWith('seek:')) {
+    const value = Number(action.slice(5));
+    if (Number.isFinite(value)) { S.time = Math.max(0, value); AU.currentTime = S.time; render(); }
+  }
+};
+async function refreshNativeArtwork(t) {
+  if (!t || !t.coverUrl) { window.__sndyArtworkData = ''; return; }
+  const key = t.id || t.coverUrl;
+  if (window.__sndyArtworkKey === key) return;
+  window.__sndyArtworkKey = key;
+  try {
+    const blob = await (await fetch(t.coverUrl)).blob();
+    const data = await new Promise(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result || '');
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+    if (window.__sndyArtworkKey === key) window.__sndyArtworkData = data;
+  } catch (_) { window.__sndyArtworkData = ''; }
+}
+refreshNativeArtwork(TRACKS[S.idx]);
+
 /* wheel: drag + tap */
 const wheel=$('wheel');
 let drag=null;
