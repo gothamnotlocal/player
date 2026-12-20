@@ -1,100 +1,64 @@
+
 name: Build IPA
+
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-permissions:
-  contents: write
+  push:
+    branches:
+      - main
+      - feature/repeat-soundcloud-lockscreen
+
 jobs:
   build:
+    name: Build Sndy IPA
     runs-on: macos-15
+
     steps:
-      - uses: actions/checkout@v4
-      - run: mkdir -p www && cp index.html www/index.html
-      - uses: actions/setup-node@v4
-        with: { node-version: 20 }
-      - run: npm install
-      - run: npx cap add ios
-      - name: Allow background audio
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare web assets
         run: |
-          P=ios/App/App/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $P
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $P
-      - name: Native audio session and volume
+          mkdir -p www
+          cp index.html www/index.html
+
+      - name: Add iOS platform
         run: |
-          F=ios/App/App/AppDelegate.swift
-          perl -0pi -e 's/import UIKit/import UIKit\nimport AVFoundation\nimport MediaPlayer\nimport WebKit/; s/(didFinishLaunchingWithOptions[^\{]*\{)/$1\n        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)\n        try? AVAudioSession.sharedInstance().setActive(true)/; s/(func applicationDidBecomeActive[^\{]*\{)/$1\n        SndyVol.shared.start()/; s/(func applicationWillResignActive[^\{]*\{)/$1\n        SndyVol.shared.stop()/' $F
-          cat >> $F <<'EOF'
+          if [ ! -d ios/App ]; then
+            npx cap add ios
+          fi
 
-          final class SndyVol {
-              static let shared = SndyVol()
-              private let vv = MPVolumeView(frame: CGRect(x: -3000, y: -3000, width: 10, height: 10))
-              private var timer: Timer?
-              private var lastJV: Int? = nil
-              private var obs: NSKeyValueObservation?
-              private var quiet = Date.distantPast
+      - name: Sync Capacitor
+        run: npx cap sync ios
 
-              private func root() -> CAPBridgeViewController? {
-                  return (UIApplication.shared.delegate as? AppDelegate)?.window?.rootViewController as? CAPBridgeViewController
-              }
-
-              func start() {
-                  stop()
-                  obs = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, ch in
-                      guard let self = self, Date() > self.quiet, let v = ch.newValue else { return }
-                      DispatchQueue.main.async {
-                          self.root()?.webView?.evaluateJavaScript("window.sndyVolIn&&window.sndyVolIn(\(v))", completionHandler: nil)
-                      }
-                  }
-                  timer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in self?.tick() }
-              }
-
-              func stop() {
-                  timer?.invalidate()
-                  timer = nil
-                  obs = nil
-              }
-
-              private func tick() {
-                  guard let vc = root(), let wv = vc.webView else { return }
-                  if vv.superview == nil {
-                      vv.alpha = 0.01
-                      vc.view.addSubview(vv)
-                  }
-                  wv.evaluateJavaScript("(typeof S!=='undefined')?S.vol:-1") { [weak self] r, _ in
-                      guard let self = self, let jv = (r as? NSNumber)?.intValue, jv >= 0 else { return }
-                      let sys = AVAudioSession.sharedInstance().outputVolume
-                      if self.lastJV == nil {
-                          self.lastJV = Int((sys * 100).rounded())
-                          wv.evaluateJavaScript("window.sndyVolIn&&window.sndyVolIn(\(sys))", completionHandler: nil)
-                          return
-                      }
-                      if jv != self.lastJV {
-                          self.lastJV = jv
-                          if abs(Float(jv) / 100 - sys) > 0.015,
-                             let sl = self.vv.subviews.compactMap({ $0 as? UISlider }).first {
-                              self.quiet = Date().addingTimeInterval(1.0)
-                              sl.value = Float(jv) / 100
-                              sl.sendActions(for: .touchUpInside)
-                          }
-                      }
-                  }
-              }
-          }
-          EOF
-          grep -q "SndyVol.shared.start" $F
-          grep -q "setCategory(.playback" $F
-      - run: npx cap sync ios
-      - name: Build (unsigned)
+      - name: Build iOS
         run: |
-          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
-            -sdk iphoneos -archivePath build/App.xcarchive archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-          mkdir -p build/Payload
-          cp -R build/App.xcarchive/Products/Applications/App.app build/Payload/
-          cd build && zip -qr Sndy.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with: { name: Sndy-ipa, path: build/Sndy.ipa }
-      - name: Publish release
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "v${{ github.run_number }}" build/Sndy.ipa --title "Sndy ${{ github.run_number }}" --notes "Unsigned IPA. Install with Sideloadly or AltStore."
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Create IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r Sndy.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sndy-ipa
+          path: Sndy.ipa
+          retention-days: 7
